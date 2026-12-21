@@ -46,17 +46,30 @@ spec:
         spec:
           serviceAccountName: sm2cerbot
           restartPolicy: Never
+          # restricted の PodSecurity に合わせて、非 root で動かす。PVC は fsGroup で書き込めるようにする
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1000
+            runAsGroup: 1000
+            fsGroup: 1000
+            seccompProfile: { type: RuntimeDefault }
           containers:
             - name: acme
               image: ghcr.io/appare45/sm2cerbot:latest
               ports: [{ containerPort: 8080 }]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities: { drop: [ALL] }
               # LEGO_EMAIL / LEGO_EAB_KID / LEGO_EAB_HMAC。Secretは手で作る(Gitに入れない)
               envFrom: [{ secretRef: { name: zotrus-eab-env } }]
-              env: [{ name: D, value: sm.example.com }]
+              # HOME は kubectl のキャッシュの置き場(非 root では / に書けない)
+              env:
+                - { name: D, value: sm.example.com }
+                - { name: HOME, value: /tmp }
               command: ["/bin/sh", "-ec"]
               args:
                 - |
-                  mkdir -p /webroot; httpd -p 8080 -h /webroot; sleep 20
+                  httpd -p 8080 -h /webroot; sleep 20
                   C=/data/certificates/$D
                   set -- --eab --domains="$D" --path=/data --http --http.webroot=/webroot
                   if [ -f "${C}_ecc.crt" ]; then sm2cerbot "$@" renew --days=30
@@ -69,10 +82,14 @@ spec:
                     kubectl rollout restart deployment/nginx-sm
                     touch /data/.published
                   fi
-              volumeMounts: [{ name: data, mountPath: /data }]
+              volumeMounts:
+                - { name: data, mountPath: /data }
+                - { name: webroot, mountPath: /webroot }
           volumes:
             - name: data
               persistentVolumeClaim: { claimName: sm2cerbot }
+            - name: webroot
+              emptyDir: {}
 ---
 # ドメイン検証のパスをCronJobのPodへ流す(80番)
 apiVersion: v1
