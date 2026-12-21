@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: sm-demo
+resources:
+  - namespace.yaml
+  - nginx-sm.yaml
+  - gateway.yaml
+  - sm2cerbot.yaml
+# パイプラインが出したダイジェストで固定する:
+#   kustomize edit set image ghcr.io/appare45/nginx-sm=ghcr.io/appare45/nginx-sm@sha256:...
+images:
+  - name: ghcr.io/appare45/nginx-sm
+  - name: ghcr.io/appare45/sm2cerbot

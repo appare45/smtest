@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: sm2cerbot }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: sm2cerbot }
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [sm2-cert]
+    verbs: [get, patch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [nginx-sm]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: sm2cerbot }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: sm2cerbot }
+subjects: [{ kind: ServiceAccount, name: sm2cerbot }]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: sm2cerbot }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 100Mi } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: sm2cerbot }
+spec:
+  schedule: "17 3 * * *"
+  timeZone: Asia/Tokyo
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        metadata: { labels: { app: sm2cerbot } }
+        spec:
+          serviceAccountName: sm2cerbot
+          restartPolicy: Never
+          containers:
+            - name: acme
+              image: ghcr.io/appare45/sm2cerbot:latest
+              ports: [{ containerPort: 8080 }]
+              # LEGO_EMAIL / LEGO_EAB_KID / LEGO_EAB_HMAC。Secretは手で作る(Gitに入れない)
+              envFrom: [{ secretRef: { name: zotrus-eab-env } }]
+              env: [{ name: D, value: sm.example.com }]
+              command: ["/bin/sh", "-ec"]
+              args:
+                - |
+                  mkdir -p /webroot; httpd -p 8080 -h /webroot; sleep 20
+                  C=/data/certificates/$D
+                  set -- --eab --domains="$D" --path=/data --http --http.webroot=/webroot
+                  if [ -f "${C}_ecc.crt" ]; then sm2cerbot "$@" renew --days=30
+                  else sm2cerbot "$@" run; fi
+                  test -s "${C}_sign.crt"
+                  if [ ! -f /data/.published ] || [ "${C}_sign.crt" -nt /data/.published ]; then
+                    kubectl create secret generic sm2-cert --dry-run=client -o yaml \
+                      --from-file=tls.crt="${C}_sign.crt" --from-file=tls.key="${C}_sign.key" |
+                      kubectl apply --server-side --force-conflicts -f -
+                    kubectl rollout restart deployment/nginx-sm
+                    touch /data/.published
+                  fi
+              volumeMounts: [{ name: data, mountPath: /data }]
+          volumes:
+            - name: data
+              persistentVolumeClaim: { claimName: sm2cerbot }
+---
+# ドメイン検証のパスをCronJobのPodへ流す(80番)
+apiVersion: v1
+kind: Service
+metadata: { name: sm2cerbot }
+spec:
+  selector: { app: sm2cerbot }
+  ports: [{ port: 8080 }]
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata: { name: sm2cerbot }
+spec:
+  parentRefs: [{ name: eg, sectionName: http }]
+  hostnames: [sm.example.com]
+  rules:
+    - matches:
+        - path: { type: PathPrefix, value: /.well-known/pki-validation/ }
+      backendRefs: [{ name: sm2cerbot, port: 8080 }]

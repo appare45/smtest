@@ -1,0 +1,59 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-sm-acme
+data:
+  # 1-7: SM2cerBotのドメイン検証パスを転送する(443側)
+  acme.conf: |
+    location /.well-known/pki-validation/ {
+        proxy_pass http://sm2cerbot:8080;
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nginx-sm
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: nginx-sm }
+  template:
+    metadata:
+      labels: { app: nginx-sm }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 33
+        runAsGroup: 33
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: nginx
+          # パイプラインが出力するダイジェストに固定する(kustomization.yamlのimages)
+          image: ghcr.io/appare45/nginx-sm:latest
+          ports: [{ name: tls, containerPort: 8443 }]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          readinessProbe:
+            tcpSocket: { port: tls }
+          volumeMounts:
+            - { name: tls, mountPath: /etc/nginx/tls, readOnly: true }
+            - { name: acme, mountPath: /etc/nginx/conf.d/acme.conf, subPath: acme.conf, readOnly: true }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - name: tls
+          secret: { secretName: sm2-cert }   # tls.crt / tls.key (署名用)
+        - name: acme
+          configMap: { name: nginx-sm-acme }
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nginx-sm
+spec:
+  selector: { app: nginx-sm }
+  ports:
+    - { name: tls, port: 443, targetPort: tls }
