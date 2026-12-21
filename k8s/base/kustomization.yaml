@@ -4,7 +4,6 @@ namespace: sm-demo
 resources:
   - namespace.yaml
   - nginx-sm.yaml
-  - gateway.yaml
   - sm2cerbot.yaml
 # パイプラインが出したダイジェストで固定する:
 #   kustomize edit set image ghcr.io/appare45/nginx-sm=ghcr.io/appare45/nginx-sm@sha256:...
