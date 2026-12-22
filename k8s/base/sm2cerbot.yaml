@@ -74,10 +74,11 @@ spec:
                   set -- --eab --domains="$D" --path=/data --http --http.webroot=/webroot
                   if [ -f "${C}_ecc.crt" ]; then sm2cerbot "$@" renew --days=30
                   else sm2cerbot "$@" run; fi
-                  test -s "${C}_sign.crt"
+                  test -s "${C}_sign.crt"; test -s "${C}_ecc.crt"
                   if [ ! -f /data/.published ] || [ "${C}_sign.crt" -nt /data/.published ]; then
                     kubectl create secret generic sm2-cert --dry-run=client -o yaml \
-                      --from-file=tls.crt="${C}_sign.crt" --from-file=tls.key="${C}_sign.key" |
+                      --from-file=tls.crt="${C}_sign.crt" --from-file=tls.key="${C}_sign.key" \
+                      --from-file=ecc.crt="${C}_ecc.crt" --from-file=ecc.key="${C}_ecc.key" |
                       kubectl apply --server-side --force-conflicts -f -
                     kubectl rollout restart deployment/nginx-sm
                     touch /data/.published

@@ -51,7 +51,7 @@ spec:
             - { name: extra, mountPath: /etc/nginx/extra, readOnly: true }
       volumes:
         - name: tls
-          secret: { secretName: sm2-cert }   # tls.crt / tls.key (署名用)
+          secret: { secretName: sm2-cert }
         - name: acme
           configMap: { name: nginx-sm-acme }
         - name: tmp
