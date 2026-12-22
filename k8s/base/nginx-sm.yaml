@@ -5,6 +5,7 @@ metadata:
 data:
   # 1-7: SM2cerBotのドメイン検証パスを転送する(443側)
   acme.conf: |
+    error_log /dev/stderr info;
     location /.well-known/pki-validation/ {
         proxy_pass http://sm2cerbot:8080;
     }
