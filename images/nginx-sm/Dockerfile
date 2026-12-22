@@ -9,6 +9,7 @@ RUN pacman --disable-sandbox -Syu --noconfirm nginx openssl && pacman --disable-
  && nginx -V 2>&1 | grep -q 'built with OpenSSL 4\.'
 
 COPY nginx.conf /etc/nginx/nginx.conf
+COPY html/ /usr/share/nginx/html/
 # ACME検証パスの転送設定。k8sではConfigMapで上書きする。
 RUN mkdir -p /etc/nginx/conf.d /etc/nginx/tls && : > /etc/nginx/conf.d/acme.conf
 
