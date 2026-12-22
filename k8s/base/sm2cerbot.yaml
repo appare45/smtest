@@ -75,7 +75,13 @@ spec:
                   if [ -f "${C}_ecc.crt" ]; then sm2cerbot "$@" renew --days=30
                   else sm2cerbot "$@" run; fi
                   test -s "${C}_sign.crt"; test -s "${C}_ecc.crt"
-                  if [ ! -f /data/.published ] || [ "${C}_sign.crt" -nt /data/.published ]; then
+                  # 証明書が更新された、または Secret に ECC がまだ無いときに、Secret を作り直して nginx を再起動する
+                  pub=0
+                  [ -f /data/.published ] || pub=1
+                  [ "${C}_sign.crt" -nt /data/.published ] && pub=1
+                  [ "${C}_ecc.crt" -nt /data/.published ] && pub=1
+                  [ -n "$(kubectl get secret sm2-cert -o jsonpath='{.data.ecc\.crt}')" ] || pub=1
+                  if [ "$pub" = 1 ]; then
                     kubectl create secret generic sm2-cert --dry-run=client -o yaml \
                       --from-file=tls.crt="${C}_sign.crt" --from-file=tls.key="${C}_sign.key" \
                       --from-file=ecc.crt="${C}_ecc.crt" --from-file=ecc.key="${C}_ecc.key" |
