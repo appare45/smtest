@@ -36,8 +36,15 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
+          # Pod 内の openssl(OpenSSL 4)で、SM2 のハンドシェイクが通るかを確かめる。
           readinessProbe:
-            tcpSocket: { port: tls }
+            exec:
+              command:
+                - sh
+                - -c
+                - openssl s_client -connect 127.0.0.1:8443 -tls1_3 -ciphersuites TLS_SM4_GCM_SM3 -curves SM2 </dev/null >/dev/null 2>&1
+            periodSeconds: 10
+            timeoutSeconds: 5
           volumeMounts:
             - { name: tls, mountPath: /etc/nginx/tls, readOnly: true }
             - { name: acme, mountPath: /etc/nginx/conf.d/acme.conf, subPath: acme.conf, readOnly: true }
