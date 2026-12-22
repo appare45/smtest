@@ -1,8 +1,10 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>TLS</title>
+<title>Connected via TLS</title>
 <body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;text-align:center">
 <div>
-<h1>TLS</h1>
-<p><!--# echo var="ssl_cipher" --> / <!--# echo var="ssl_curve" --></p>
+<h1>Connected via TLS</h1>
+<p>Cipher suite: <!--# echo var="ssl_cipher" --><br>
+Curve: <!--# echo var="ssl_curve" --></p>
+<p><a href="https://github.com/appare45/smtest">github.com/appare45/smtest</a></p>
 </div>
