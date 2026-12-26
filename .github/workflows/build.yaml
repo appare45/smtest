@@ -6,16 +6,29 @@ on:
   pull_request:
     paths: [images/**, .github/workflows/build.yaml]
   schedule:
-    - cron: "0 18 * * 0"   # Archはローリングなので週次で作り直す
+    - cron: "0 18 * * 0"   # Arch is a rolling release, so rebuild weekly
   workflow_dispatch:
+  workflow_call:   # called from release.yaml
+    inputs:
+      version:
+        type: string
+        required: true
+    outputs:
+      nginx-sm-digest:
+        value: ${{ jobs.nginx-sm.outputs.digest }}
+      sm2cerbot-digest:
+        value: ${{ jobs.sm2cerbot.outputs.digest }}
 
 env:
   REGISTRY: ghcr.io
   OWNER: ${{ github.repository_owner }}
+  VERSION: ${{ inputs.version }}   # set only for releases
 
 jobs:
   nginx-sm:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     permissions: { contents: read, packages: write }
     steps:
       - uses: actions/checkout@v7
@@ -33,9 +46,9 @@ jobs:
           context: images/nginx-sm
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER }}/nginx-sm:latest
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/nginx-sm:${{ env.VERSION || 'latest' }}
             ${{ env.REGISTRY }}/${{ env.OWNER }}/nginx-sm:${{ github.sha }}
-      - name: ダイジェストを出力
+      - name: Print digest
         if: github.event_name != 'pull_request'
         run: |
           echo "### nginx-sm" >> "$GITHUB_STEP_SUMMARY"
@@ -43,6 +56,8 @@ jobs:
 
   sm2cerbot:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     permissions: { contents: read, packages: write }
     steps:
       - uses: actions/checkout@v7
@@ -60,9 +75,9 @@ jobs:
           context: images/sm2cerbot
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER }}/sm2cerbot:latest
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/sm2cerbot:${{ env.VERSION || 'latest' }}
             ${{ env.REGISTRY }}/${{ env.OWNER }}/sm2cerbot:${{ github.sha }}
-      - name: ダイジェストを出力
+      - name: Print digest
         if: github.event_name != 'pull_request'
         run: |
           echo "### sm2cerbot" >> "$GITHUB_STEP_SUMMARY"
@@ -72,5 +87,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: kustomize build で構文を確認
+      - name: Validate with kustomize build
         run: kubectl kustomize k8s/base > /dev/null

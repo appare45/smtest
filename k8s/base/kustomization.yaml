@@ -5,7 +5,7 @@ resources:
   - namespace.yaml
   - nginx-sm.yaml
   - sm2cerbot.yaml
-# パイプラインが出したダイジェストで固定する:
+# Pin to the digests printed by the pipeline:
 #   kustomize edit set image ghcr.io/appare45/nginx-sm=ghcr.io/appare45/nginx-sm@sha256:...
 images:
   - name: ghcr.io/appare45/nginx-sm

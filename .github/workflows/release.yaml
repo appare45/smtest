@@ -1,0 +1,69 @@
+# Builds the images and creates a GitHub Release. There are two ways to run it.
+#   git tag v1.0.0 && git push origin v1.0.0
+#   gh workflow run release.yaml -f version=v1.0.0   (the tag is created with the Release)
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Tag to create (e.g. v1.0.0)"
+        type: string
+        required: true
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        name: Check version
+        run: |
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Version must look like v1.0.0"; exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+              echo "::error::Manual releases must be run on main"; exit 1
+            fi
+            if [[ -n "$(git ls-remote origin "refs/tags/$VERSION")" ]]; then
+              echo "::error::Tag $VERSION already exists"; exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yaml
+    with:
+      version: ${{ needs.check.outputs.version }}
+    permissions: { contents: read, packages: write }
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build manifests pinned by digest
+        env:
+          OWNER: ${{ github.repository_owner }}
+          NGINX_SM: ${{ needs.build.outputs.nginx-sm-digest }}
+          SM2CERBOT: ${{ needs.build.outputs.sm2cerbot-digest }}
+        run: |
+          cd k8s/base
+          kustomize edit set image \
+            "ghcr.io/appare45/nginx-sm=ghcr.io/$OWNER/nginx-sm@$NGINX_SM" \
+            "ghcr.io/appare45/sm2cerbot=ghcr.io/$OWNER/sm2cerbot@$SM2CERBOT"
+          kustomize build . > "$GITHUB_WORKSPACE/install.yaml"
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$VERSION" install.yaml --target "$GITHUB_SHA" --generate-notes
