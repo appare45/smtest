@@ -2,7 +2,7 @@
 # Archはローリングリリースなので、ビルド後のイメージはダイジェストで固定する。
 # Archの公式イメージとOpenSSL 4.xのパッケージはx86_64のみ。arm64のマシンでもamd64でビルドする。
 ARG PLATFORM=linux/amd64
-FROM --platform=${PLATFORM} archlinux:latest
+FROM --platform=${PLATFORM} archlinux:base-20261220.0.641360
 # --disable-sandbox: エミュレーション下(arm64のMac等)でpacmanのseccompが失敗するため
 RUN pacman --disable-sandbox -Syu --noconfirm nginx openssl && pacman --disable-sandbox -Scc --noconfirm \
  && openssl version | grep -q '^OpenSSL 4\.' \

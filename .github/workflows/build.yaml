@@ -8,6 +8,12 @@ on:
   schedule:
     - cron: "0 18 * * 0"   # Archはローリングなので週次で作り直す
   workflow_dispatch:
+  workflow_call:   # release.yaml から呼び出す
+    outputs:
+      nginx-sm-digest:
+        value: ${{ jobs.nginx-sm.outputs.digest }}
+      sm2cerbot-digest:
+        value: ${{ jobs.sm2cerbot.outputs.digest }}
 
 env:
   REGISTRY: ghcr.io
@@ -16,6 +22,8 @@ env:
 jobs:
   nginx-sm:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     permissions: { contents: read, packages: write }
     steps:
       - uses: actions/checkout@v7
@@ -33,7 +41,7 @@ jobs:
           context: images/nginx-sm
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER }}/nginx-sm:latest
+            ${{ github.ref_type == 'tag' && format('{0}/{1}/nginx-sm:{2}', env.REGISTRY, env.OWNER, github.ref_name) || format('{0}/{1}/nginx-sm:latest', env.REGISTRY, env.OWNER) }}
             ${{ env.REGISTRY }}/${{ env.OWNER }}/nginx-sm:${{ github.sha }}
       - name: ダイジェストを出力
         if: github.event_name != 'pull_request'
@@ -43,6 +51,8 @@ jobs:
 
   sm2cerbot:
     runs-on: ubuntu-latest
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
     permissions: { contents: read, packages: write }
     steps:
       - uses: actions/checkout@v7
@@ -60,7 +70,7 @@ jobs:
           context: images/sm2cerbot
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
-            ${{ env.REGISTRY }}/${{ env.OWNER }}/sm2cerbot:latest
+            ${{ github.ref_type == 'tag' && format('{0}/{1}/sm2cerbot:{2}', env.REGISTRY, env.OWNER, github.ref_name) || format('{0}/{1}/sm2cerbot:latest', env.REGISTRY, env.OWNER) }}
             ${{ env.REGISTRY }}/${{ env.OWNER }}/sm2cerbot:${{ github.sha }}
       - name: ダイジェストを出力
         if: github.event_name != 'pull_request'

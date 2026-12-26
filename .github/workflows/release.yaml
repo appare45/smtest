@@ -1,0 +1,33 @@
+# v* タグのpushで、イメージをビルドしてGitHub Releaseを作る。
+#   git tag v1.0.0 && git push origin v1.0.0
+name: release
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    uses: ./.github/workflows/build.yaml
+    permissions: { contents: read, packages: write }
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@v7
+      - name: ダイジェストで固定したマニフェストを作る
+        env:
+          OWNER: ${{ github.repository_owner }}
+          NGINX_SM: ${{ needs.build.outputs.nginx-sm-digest }}
+          SM2CERBOT: ${{ needs.build.outputs.sm2cerbot-digest }}
+        run: |
+          cd k8s/base
+          kustomize edit set image \
+            "ghcr.io/appare45/nginx-sm=ghcr.io/$OWNER/nginx-sm@$NGINX_SM" \
+            "ghcr.io/appare45/sm2cerbot=ghcr.io/$OWNER/sm2cerbot@$SM2CERBOT"
+          kustomize build . > "$GITHUB_WORKSPACE/install.yaml"
+      - name: GitHub Releaseを作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" install.yaml --verify-tag --generate-notes
