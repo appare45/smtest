@@ -1,13 +1,49 @@
-# v* タグのpushで、イメージをビルドしてGitHub Releaseを作る。
+# イメージをビルドしてGitHub Releaseを作る。実行方法は2つ。
 #   git tag v1.0.0 && git push origin v1.0.0
+#   gh workflow run release.yaml -f version=v1.0.0   (タグはReleaseと一緒に作られる)
 name: release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "作るタグ (例: v1.0.0)"
+        type: string
+        required: true
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
 
 jobs:
+  check:
+    runs-on: ubuntu-latest
+    permissions: { contents: read }
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: check
+        name: バージョンを確認
+        run: |
+          if ! [[ "$VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::バージョンは v1.0.0 の形式で指定してください"; exit 1
+          fi
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+              echo "::error::手動リリースは main で実行してください"; exit 1
+            fi
+            if [[ -n "$(git ls-remote origin "refs/tags/$VERSION")" ]]; then
+              echo "::error::タグ $VERSION はすでにあります"; exit 1
+            fi
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: check
     uses: ./.github/workflows/build.yaml
+    with:
+      version: ${{ needs.check.outputs.version }}
     permissions: { contents: read, packages: write }
 
   release:
@@ -30,4 +66,4 @@ jobs:
       - name: GitHub Releaseを作る
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" install.yaml --verify-tag --generate-notes
+        run: gh release create "$VERSION" install.yaml --target "$GITHUB_SHA" --generate-notes

@@ -9,6 +9,10 @@ on:
     - cron: "0 18 * * 0"   # Archはローリングなので週次で作り直す
   workflow_dispatch:
   workflow_call:   # release.yaml から呼び出す
+    inputs:
+      version:
+        type: string
+        required: true
     outputs:
       nginx-sm-digest:
         value: ${{ jobs.nginx-sm.outputs.digest }}
@@ -18,6 +22,7 @@ on:
 env:
   REGISTRY: ghcr.io
   OWNER: ${{ github.repository_owner }}
+  VERSION: ${{ inputs.version }}   # リリース時だけ入る
 
 jobs:
   nginx-sm:
@@ -41,7 +46,7 @@ jobs:
           context: images/nginx-sm
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
-            ${{ github.ref_type == 'tag' && format('{0}/{1}/nginx-sm:{2}', env.REGISTRY, env.OWNER, github.ref_name) || format('{0}/{1}/nginx-sm:latest', env.REGISTRY, env.OWNER) }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/nginx-sm:${{ env.VERSION || 'latest' }}
             ${{ env.REGISTRY }}/${{ env.OWNER }}/nginx-sm:${{ github.sha }}
       - name: ダイジェストを出力
         if: github.event_name != 'pull_request'
@@ -70,7 +75,7 @@ jobs:
           context: images/sm2cerbot
           push: ${{ github.event_name != 'pull_request' }}
           tags: |
-            ${{ github.ref_type == 'tag' && format('{0}/{1}/sm2cerbot:{2}', env.REGISTRY, env.OWNER, github.ref_name) || format('{0}/{1}/sm2cerbot:latest', env.REGISTRY, env.OWNER) }}
+            ${{ env.REGISTRY }}/${{ env.OWNER }}/sm2cerbot:${{ env.VERSION || 'latest' }}
             ${{ env.REGISTRY }}/${{ env.OWNER }}/sm2cerbot:${{ github.sha }}
       - name: ダイジェストを出力
         if: github.event_name != 'pull_request'
