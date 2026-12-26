@@ -3,7 +3,7 @@ kind: ConfigMap
 metadata:
   name: nginx-sm-acme
 data:
-  # 1-7: SM2cerBotのドメイン検証パスを転送する(443側)
+  # 1-7: forward the SM2cerBot domain validation path (on the 443 side)
   acme.conf: |
     location /.well-known/pki-validation/ {
         proxy_pass http://sm2cerbot:8080;
@@ -28,14 +28,14 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: nginx
-          # パイプラインが出力するダイジェストに固定する(kustomization.yamlのimages)
+          # Pin to the digest printed by the pipeline (images in kustomization.yaml)
           image: ghcr.io/appare45/nginx-sm:latest
           ports: [{ name: tls, containerPort: 8443 }]
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
-          # Pod 内の openssl(OpenSSL 4)で、SM2 のハンドシェイクが通るかを確かめる。
+          # Check with openssl (OpenSSL 4) inside the Pod that an SM2 handshake succeeds.
           readinessProbe:
             exec:
               command:

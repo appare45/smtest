@@ -46,7 +46,7 @@ spec:
         spec:
           serviceAccountName: sm2cerbot
           restartPolicy: Never
-          # restricted の PodSecurity に合わせて、非 root で動かす。PVC は fsGroup で書き込めるようにする
+          # Run as non-root to satisfy the restricted PodSecurity level. fsGroup makes the PVC writable
           securityContext:
             runAsNonRoot: true
             runAsUser: 1000
@@ -60,23 +60,23 @@ spec:
               securityContext:
                 allowPrivilegeEscalation: false
                 capabilities: { drop: [ALL] }
-              # ZoTrus の ACME アカウント(EAB)。キーは LEGO_EMAIL / LEGO_EAB_KID / LEGO_EAB_HMAC
+              # ZoTrus ACME account (EAB). Keys are LEGO_EMAIL / LEGO_EAB_KID / LEGO_EAB_HMAC
               envFrom: [{ secretRef: { name: zotrus-eab-env } }]
               env:
-                # 証明書を取るドメイン
+                # Domain to get the certificate for
                 - { name: DOMAIN, value: sm.example.com }
-                # kubectl のキャッシュの置き場
+                # Location of the kubectl cache
                 - { name: HOME, value: /tmp }
               command: ["/bin/sh", "-ec"]
               args:
                 - |
-                  # --- 設定 ---
+                  # --- Settings ---
                   CERT_DIR=/data/certificates
-                  SM2_CRT=$CERT_DIR/${DOMAIN}_sign.crt   # SM2 の署名用の証明書と鍵
+                  SM2_CRT=$CERT_DIR/${DOMAIN}_sign.crt   # SM2 signing certificate and key
                   SM2_KEY=$CERT_DIR/${DOMAIN}_sign.key
-                  ECC_CRT=$CERT_DIR/${DOMAIN}_ecc.crt    # ECC(P-256)の証明書と鍵(SM2 以外のクライアント用)
+                  ECC_CRT=$CERT_DIR/${DOMAIN}_ecc.crt    # ECC (P-256) certificate and key (for non-SM2 clients)
                   ECC_KEY=$CERT_DIR/${DOMAIN}_ecc.key
-                  PUBLISHED_MARK=/data/.published        # Secret に反映した時刻の目印
+                  PUBLISHED_MARK=/data/.published        # Marker for when the Secret was last updated
                   SECRET=sm2-cert
                   DEPLOYMENT=nginx-sm
 
@@ -84,7 +84,7 @@ spec:
                     sm2cerbot --eab --domains="$DOMAIN" --path=/data --http --http.webroot=/webroot "$@"
                   }
 
-                  # Secret を作り直す必要があるか(証明書が更新された、または Secret に ECC がまだ無い)
+                  # Does the Secret need to be recreated? (certificate renewed, or ECC not yet in the Secret)
                   needs_publish() {
                     [ ! -f "$PUBLISHED_MARK" ] && return 0
                     [ "$SM2_CRT" -nt "$PUBLISHED_MARK" ] && return 0
@@ -93,17 +93,17 @@ spec:
                     return 1
                   }
 
-                  # --- 1. ドメイン検証用の Web サーバーを起動する(Service に載るまで待つ) ---
+                  # --- 1. Start the web server for domain validation (wait until the Service picks it up) ---
                   httpd -p 8080 -h /webroot
                   sleep 20
 
-                  # --- 2. 証明書を取得する(取得済みなら、期限が 30 日以内のときだけ更新する) ---
+                  # --- 2. Get the certificate (if already issued, renew only within 30 days of expiry) ---
                   if [ -f "$ECC_CRT" ]; then acme renew --days=30
                   else acme run; fi
                   test -s "$SM2_CRT"
                   test -s "$ECC_CRT"
 
-                  # --- 3. Secret に反映して、nginx に読み直させる ---
+                  # --- 3. Update the Secret and have nginx reload it ---
                   if needs_publish; then
                     kubectl create secret generic "$SECRET" --dry-run=client -o yaml \
                       --from-file=tls.crt="$SM2_CRT" --from-file=tls.key="$SM2_KEY" \
